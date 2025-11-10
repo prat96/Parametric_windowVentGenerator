@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Interactive Window Vent Generator</title>
+    <style>
+        :root {
+            --bg-color: #1a1d21;
+            --primary-text: #e0e0e0;
+            --secondary-text: #b0b0b0;
+            --panel-color: #2c313a;
+            --border-color: #444;
+            --accent-color: #1de9b6; /* Teal */
+            --accent-hover: #00bfa5;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            margin: 0;
+            background-color: var(--bg-color);
+            color: var(--primary-text);
+            overflow: hidden;
+        }
+        .main-container { display: flex; height: 100vh; }
+        .controls-panel { width: 400px; background-color: var(--panel-color); padding: 1.5em; overflow-y: auto; border-right: 1px solid var(--border-color); }
+        .viewer-panel { flex-grow: 1; position: relative; }
+        #viewer-canvas { display: block; width: 100%; height: 100%; }
+        #loading-spinner {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 8px solid var(--border-color);
+            border-top: 8px solid var(--accent-color); border-radius: 50%; width: 60px; height: 60px;
+            animation: spin 1s linear infinite; display: none;
+        }
+        @keyframes spin { 0% { transform: translate(-50%, -50%) rotate(0deg); } 100% { transform: translate(-50%, -50%) rotate(360deg); } }
+        
+        h1, h2 { margin-top: 0; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5em; }
+        h1 { color: var(--accent-color); font-size: 1.8em; }
+        h2 { margin-top: 1.5em; font-size: 1.2em; }
+        
+        .form-group { margin-bottom: 1.2em; }
+        label { display: block; margin-bottom: 0.5em; font-weight: 500; color: var(--secondary-text); }
+        input, select {
+            width: 100%; padding: 10px; box-sizing: border-box; background-color: var(--bg-color);
+            border: 1px solid var(--border-color); border-radius: 4px; color: var(--primary-text); font-size: 1em;
+        }
+        input:focus, select:focus { outline: none; border-color: var(--accent-color); }
+
+        /* Button styles */
+        .btn {
+            width: 100%; padding: 12px; border: none; border-radius: 4px; font-size: 1.1em;
+            font-weight: bold; cursor: pointer; transition: background-color 0.2s;
+        }
+        .btn-primary { background-color: var(--accent-color); color: #000; }
+        .btn-primary:hover { background-color: var(--accent-hover); }
+        .btn-secondary { background-color: var(--border-color); color: var(--primary-text); margin-top: 10px; }
+        .btn-secondary:hover { background-color: #555; }
+        .view-controls { display: flex; gap: 10px; margin-bottom: 1em; }
+        .view-btn { padding: 10px; font-size: 1em; }
+        .view-btn.active { background-color: var(--accent-hover); box-shadow: 0 0 10px var(--accent-color); }
+        
+        /* Color Picker */
+        .color-picker-wrapper { display: flex; align-items: center; gap: 10px; }
+        input[type="color"] { width: 50px; height: 30px; padding: 2px; border: none; cursor: pointer; }
+
+        .hidden { display: none; }
+
+        /* Modal Styles */
+        .modal {
+            display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%;
+            overflow: auto; background-color: rgba(0,0,0,0.6);
+        }
+        .modal-content {
+            background-color: var(--panel-color); margin: 10% auto; padding: 25px; border: 1px solid var(--border-color);
+            width: 80%; max-width: 700px; border-radius: 8px; color: var(--primary-text);
+        }
+        .modal-content h2 { margin-top: 0; color: var(--accent-color); }
+        .modal-content p, .modal-content li { color: var(--secondary-text); line-height: 1.6; }
+        .modal-content b { color: var(--primary-text); }
+        .close-btn { color: #aaa; float: right; font-size: 28px; font-weight: bold; cursor: pointer; }
+        .close-btn:hover { color: white; }
+    </style>
+</head>
+<body>
+    <div class="main-container">
+        <div class="controls-panel">
+            <h1>Vent Generator</h1>
+            <form id="vent-form" action="/generate" method="post">
+                <h2>View Control</h2>
+                <div class="view-controls">
+                    <button type="button" class="view-btn btn btn-secondary active" data-part="left">Left</button>
+                    <button type="button" class="view-btn btn btn-secondary" data-part="right">Right</button>
+                    <button type="button" class="view-btn btn btn-secondary" data-part="top">Top</button>
+                </div>
+                <div class="form-group color-picker-wrapper">
+                    <label for="color-picker">Preview Color:</label>
+                    <input type="color" id="color-picker" value="#1de9b6">
+                </div>
+                
+                <button type="button" id="guide-btn" class="btn btn-secondary">How to Measure Guide</button>
+
+                <h2>Window Dimensions</h2>
+                <div class="form-group"><label>Width (mm)</label><input type="number" name="window_width" value="600" required></div>
+                <div class="form-group"><label>Height (mm)</label><input type="number" name="window_height" value="800" required></div>
+                <div class="form-group"><label>Tilt Angle (°)</label><input type="number" name="tilt_angle" value="15" step="0.1" required></div>
+                
+                <h2>Frame Design</h2>
+                <div class="form-group"><label>Wall Thickness (mm)</label><input type="number" name="frame_thickness" value="5" required></div>
+                <div class="form-group"><label>Foam Depth (mm)</label><input type="number" name="foam_depth" value="25" required></div>
+                
+                <h2>Vent Hole</h2>
+                <div class="form-group"><label>Shape</label><select name="vent_shape" onchange="toggleVentFields()"><option value="circle">Circle</option><option value="rectangle">Rectangle</option></select></div>
+                <div id="circle_fields"><div class="form-group"><label>Diameter (mm)</label><input type="number" name="hose_diameter" value="100"></div></div>
+                <div id="rectangle_fields" class="hidden"><div class="form-group"><label>Width (mm)</label><input type="number" name="hose_width" value="150"></div><div class="form-group"><label>Height (mm)</label><input type="number" name="hose_height" value="80"></div></div>
+                <div class="form-group"><label>Panel for Hole</label><select name="hose_side"><option value="left">Left</option><option value="right">Right</option><option value="top">Top</option></select></div>
+                <div class="form-group"><label>Position (Vertical %)</label><input type="number" name="hose_position_y_percent" value="50" min="0" max="100"></div>
+                <div class="form-group"><label>Position (Horizontal %)</label><input type="number" name="hose_position_x_percent" value="50" min="0" max="100"></div>
+                
+                <input type="hidden" name="part_to_render" id="part_to_render" value="left">
+                <button type="submit" class="btn btn-primary">Download Final Model</button>
+            </form>
+        </div>
+        <div class="viewer-panel">
+            <canvas id="viewer-canvas"></canvas>
+            <div id="loading-spinner"></div>
+        </div>
+    </div>
+
+    <!-- The User Guide Modal -->
+    <div id="guide-modal" class="modal">
+        <div class="modal-content">
+            <span class="close-btn">&times;</span>
+            <h2>How to Measure Your Window</h2>
+            <p>Getting accurate measurements is key to a perfect fit. Follow these simple steps.</p>
+            
+            <h3>1. Window Width</h3>
+            <p>Measure the <b>horizontal opening</b> of your window from the inside of the left frame to the inside of the right frame. Do not include the frame itself.</p>
+
+            <h3>2. Window Height</h3>
+            <p>Measure the <b>vertical opening</b> from the inside of the bottom frame (the sill) to the inside of the top frame.</p>
+
+            <h3>3. Window Tilt Angle (The Easy Way)</h3>
+            <p>This is the most critical measurement. The easiest way to get an accurate angle is with a smartphone app.</p>
+            <ul>
+                <li>Go to your phone's app store and search for a "Clinometer" or "Level" app (many are free).</li>
+                <li>Open the app, tilt your window, and then place your phone's long edge flat against the tilted glass pane.</li>
+                <li>The app will show you the angle. Enter this number in the <b>Tilt Angle</b> field.</li>
+            </ul>
+
+            <h2>Understanding the Other Parameters</h2>
+            <ul>
+                <li><b>Wall Thickness:</b> This is how thick the plastic walls of your printed part will be. <b>5mm</b> is a strong and sturdy default.</li>
+                <li><b>Foam Depth:</b> This should match the thickness of the rigid foam insulation board you plan to buy. Common sizes are <b>25mm</b> (1 inch) or <b>50mm</b> (2 inches).</li>
+                <li><b>Vent Hole:</b> Measure the diameter (for a round hose) or width/height (for a rectangular vent) of your exhaust hose connector.</li>
+            </ul>
+            <p><b>Pro Tip:</b> When in doubt, it's slightly better to make your measurements a tiny bit smaller (e.g., by 1-2mm) rather than too large. A smaller part can be sealed with weather stripping, but a part that's too big won't fit at all!</p>
+        </div>
+    </div>
+
+    <!-- Three.js from CDN -->
+    <script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.158.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.158.0/examples/jsm/" } }</script>
+    <script type="module">
+        import * as THREE from 'three';
+        import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        let scene, camera, renderer, controls, currentMesh;
+        const form = document.getElementById('vent-form');
+        const spinner = document.getElementById('loading-spinner');
+        const colorPicker = document.getElementById('color-picker');
+        
+        function initThreeJS() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x1a1d21);
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 1, 5000);
+            camera.position.set(500, 500, 500);
+            const canvas = document.getElementById('viewer-canvas');
+            renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+            renderer.setSize(canvas.clientWidth, canvas.clientHeight);
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            scene.add(new THREE.HemisphereLight(0xcccccc, 0x333333));
+            const pointLight = new THREE.PointLight(0xffffff, 3);
+            camera.add(pointLight);
+            scene.add(camera);
+            window.addEventListener('resize', onWindowResize, false);
+            animate();
+        }
+
+        function onWindowResize() {
+            const canvas = document.getElementById('viewer-canvas');
+            camera.aspect = canvas.clientWidth / canvas.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(canvas.clientWidth, canvas.clientHeight);
+        }
+
+        function animate() { requestAnimationFrame(animate); controls.update(); renderer.render(scene, camera); }
+        function debounce(func, timeout = 500) { let timer; return (...args) => { clearTimeout(timer); timer = setTimeout(() => { func.apply(this, args); }, timeout); }; }
+
+        async function updatePreview() {
+            spinner.style.display = 'block';
+            try {
+                const response = await fetch('/preview', { method: 'POST', body: new FormData(form) });
+                if (!response.ok) throw new Error(`Model generation failed: ${await response.text()}`);
+                const blob = await response.blob();
+                const url = URL.createObjectURL(blob);
+                new STLLoader().load(url, (geometry) => {
+                    if (currentMesh) scene.remove(currentMesh);
+                    const material = new THREE.MeshStandardMaterial({ color: colorPicker.value, metalness: 0.1, roughness: 0.5 });
+                    currentMesh = new THREE.Mesh(geometry, material);
+                    scene.add(currentMesh);
+                    geometry.computeBoundingSphere();
+                    const center = geometry.boundingSphere.center;
+                    const radius = geometry.boundingSphere.radius;
+                    controls.target.copy(center);
+                    camera.position.set(center.x + radius*1.5, center.y + radius, center.z + radius*1.5);
+                    URL.revokeObjectURL(url);
+                    spinner.style.display = 'none';
+                });
+            } catch (error) { console.error('Error updating preview:', error); spinner.style.display = 'none'; }
+        }
+
+        // --- Event Listeners ---
+        form.addEventListener('input', debounce(updatePreview));
+        
+        const viewButtons = document.querySelectorAll('.view-btn');
+        const partInput = document.getElementById('part_to_render');
+        viewButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                viewButtons.forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                partInput.value = btn.dataset.part;
+                updatePreview();
+            });
+        });
+        
+        // **NEW** Color Picker Listener
+        colorPicker.addEventListener('input', () => {
+            if (currentMesh) {
+                currentMesh.material.color.set(colorPicker.value);
+            }
+        });
+
+        // --- Modal Listeners ---
+        const modal = document.getElementById('guide-modal');
+        const guideBtn = document.getElementById('guide-btn');
+        const closeBtn = document.querySelector('.close-btn');
+        guideBtn.onclick = () => { modal.style.display = "block"; }
+        closeBtn.onclick = () => { modal.style.display = "none"; }
+        window.onclick = (event) => { if (event.target == modal) { modal.style.display = "none"; } }
+
+        // --- Initial Load ---
+        initThreeJS();
+        updatePreview();
+    </script>
+    <script>
+        function toggleVentFields() {
+            var shape = document.querySelector('[name="vent_shape"]').value;
+            document.getElementById('circle_fields').classList.toggle('hidden', shape !== 'circle');
+            document.getElementById('rectangle_fields').classList.toggle('hidden', shape !== 'rectangle');
+        }
+    </script>
+</body>
+</html>
