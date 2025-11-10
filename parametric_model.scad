@@ -73,7 +73,20 @@ module full_side_panel(is_mirrored=false) {
     }
 }
 
-module generate_top_panel() { /* Unchanged */ difference() { cube([window_width, top_gap_height, total_depth]); translate([frame_thickness, frame_thickness, 0]) cube([max(0.1,window_width - 2*frame_thickness), max(0.1, top_gap_height-2*frame_thickness), total_depth+1]); if (hose_side == "top") translate([window_width*(hose_position_x_percent/100), top_gap_height/2, total_depth/2]) vent_hole(total_depth*1.5); } }
+module generate_top_panel() {
+    difference() {
+        union() {
+            cube([window_width, top_gap_height, total_depth]);
+            // Add the back plate
+            cube([window_width, top_gap_height, frame_thickness]);
+        }
+        translate([frame_thickness, frame_thickness, 0])
+            cube([max(0.1,window_width - 2*frame_thickness), max(0.1, top_gap_height-2*frame_thickness), total_depth+1]);
+        if (hose_side == "top")
+            translate([window_width*(hose_position_x_percent/100), top_gap_height/2, total_depth/2])
+                vent_hole(total_depth*1.5);
+    }
+}
 
 
 // **NEW MODULE**: Slicing logic specifically for the top panel.
@@ -86,6 +99,8 @@ module generate_top_panel_slice() {
         difference() {
             union() {
                 cube([piece_len, top_gap_height, total_depth]);
+                // Add the back plate for the slice
+                cube([piece_len, top_gap_height, frame_thickness]);
                 if (piece_index < num_pieces - 1) translate([piece_len, top_gap_height/2, total_depth/2]) connector_tab(top_gap_height*0.6);
             }
             if (piece_index > 0) translate([0, top_gap_height/2, total_depth/2]) connector_slot(top_gap_height*0.6);

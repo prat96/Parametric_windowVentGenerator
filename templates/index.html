@@ -32,6 +32,16 @@
         .slicing-options { border: 1px solid var(--border-color); border-radius: 4px; padding: 1em; margin-top: 1em; }
         label.toggle-switch { display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
         .hidden { display: none; }
+
+        /* Modal Styles */
+        .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.6); }
+        .modal-content { background-color: var(--panel-color); margin: 5% auto; padding: 25px; border: 1px solid var(--border-color); width: 80%; max-width: 700px; border-radius: 8px; position: relative; }
+        .modal-close { color: var(--secondary-text); float: right; font-size: 28px; font-weight: bold; cursor: pointer; }
+        .modal-close:hover, .modal-close:focus { color: var(--primary-text); text-decoration: none; }
+        .modal h3 { color: var(--accent-color); border-bottom: 1px solid var(--border-color); padding-bottom: 0.5em; margin-top: 1em; }
+        .modal p, .modal li { color: var(--primary-text); line-height: 1.6; }
+        .modal ul { padding-left: 20px; }
+        .modal strong { color: var(--accent-color); }
     </style>
 </head>
 <body>
@@ -46,7 +56,10 @@
                     <button type="button" class="view-btn btn btn-secondary" data-part="top">Top</button>
                 </div>
                 <div class="form-group color-picker-wrapper"><label for="color-picker">Preview Color:</label><input type="color" id="color-picker" value="#1de9b6"></div>
-                
+                <div class="form-group">
+                    <button type="button" id="guide-btn" class="btn btn-secondary">How to Use Guide</button>
+                </div>
+
                 <div class="slicing-options">
                     <label class="toggle-switch">Enable Part Slicing <input type="checkbox" name="slicing_enabled"></label>
                     <div id="bed-size-fields" class="hidden"><div class="form-group"><label>Printer Bed Min. Dimension (mm)</label><input type="number" name="bed_dimension" value="220"></div></div>
@@ -59,7 +72,6 @@
                 
                 <h2>Frame Design</h2>
                 <div class="form-group"><label>Wall Thickness (mm)</label>
-                    <!-- **FIXED HERE** -->
                     <input type="number" name="frame_thickness" value="5" min="2" max="50" required>
                 </div>
                 <div class="form-group"><label>Foam Depth (mm)</label><input type="number" name="foam_depth" value="25" ></div>
@@ -82,6 +94,41 @@
         </div>
     </div>
 
+    <!-- The Modal -->
+    <div id="guide-modal" class="modal">
+      <div class="modal-content">
+        <span class="modal-close">&times;</span>
+        <h2>How to Use This Generator</h2>
+        
+        <h3>How to Measure the Window</h3>
+        <ul>
+            <li><strong>Width (mm):</strong> Measure the internal width of your window frame, from one side to the other.</li>
+            <li><strong>Height (mm):</strong> Measure the internal height of the window frame where the vent will sit.</li>
+            <li><strong>Tilt Angle (°):</strong> This is the most critical measurement for a perfect fit. Use a smartphone app (search for "Clinometer" or "Angle Finder") to measure the angle of your window sill accurately. Place your phone flat on the sill to get the reading.</li>
+        </ul>
+
+        <h3>Frame Design Parameters</h3>
+        <ul>
+            <li><strong>Wall Thickness (mm):</strong> Defines how thick the walls of the 3D printed parts will be. 5mm is a good starting point for strength and print speed.</li>
+            <li><strong>Foam Depth (mm):</strong> This creates a channel on the outside of the frame where you can place weather stripping foam for a good seal. Measure the width of your foam and add that value here.</li>
+        </ul>
+
+        <h3>Vent Hole Parameters</h3>
+        <ul>
+            <li><strong>Shape:</strong> Choose between a circular or rectangular hole for your AC hose connector.</li>
+            <li><strong>Diameter/Width/Height:</strong> Measure the outer dimension of your hose adapter and add 1-2mm for a comfortable fit.</li>
+            <li><strong>Panel for Hole:</strong> Select which panel (Left, Right, or Top) the vent hole should be on.</li>
+            <li><strong>Position:</strong> Use the sliders to set the location of the vent hole on the selected panel. 50% is the center.</li>
+        </ul>
+
+        <h3>Slicing for 3D Printing</h3>
+        <ul>
+            <li><strong>Enable Part Slicing:</strong> Check this box if the generated parts are too large to fit on your 3D printer's bed. This will automatically cut the parts into smaller, connectable pieces.</li>
+            <li><strong>Printer Bed Min. Dimension (mm):</strong> Enter the smallest dimension of your print bed (usually X or Y). For example, an Ender 3 is typically 220mm x 220mm, so you would enter 220. A Prusa MK3S is 250mm x 210mm, so you would enter 210. This ensures the sliced parts will fit.</li>
+        </ul>
+      </div>
+    </div>
+
     <script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.158.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.158.0/examples/jsm/" } }</script>
     <script type="module">
         import * as THREE from 'three';
@@ -92,6 +139,18 @@
         const form = document.getElementById('vent-form');
         const spinner = document.getElementById('loading-spinner');
         const colorPicker = document.getElementById('color-picker');
+        const modal = document.getElementById('guide-modal');
+        const guideBtn = document.getElementById('guide-btn');
+        const closeBtn = document.querySelector('.modal-close');
+
+        // Modal Logic
+        guideBtn.onclick = () => modal.style.display = "block";
+        closeBtn.onclick = () => modal.style.display = "none";
+        window.onclick = (event) => {
+            if (event.target == modal) {
+                modal.style.display = "none";
+            }
+        }
         
         function initThreeJS() {
             scene = new THREE.Scene();
@@ -161,7 +220,7 @@
 
         form.addEventListener('input', debounce(updatePreview));
         document.querySelectorAll('.view-btn').forEach(btn => btn.addEventListener('click', () => { document.querySelectorAll('.view-btn').forEach(b => b.classList.remove('active')); btn.classList.add('active'); document.getElementById('part_to_render').value = btn.dataset.part; updatePreview(); }));
-        colorPicker.addEventListener('input', () => sceneObjects.children.forEach(child => child.material.color.set(colorPicker.value)));
+        colorPicker.addEventListener('input', () => sceneObjects.children.forEach(child => child.material.color.set(child.material.color.set(colorPicker.value))));
         document.querySelector('input[name="slicing_enabled"]').addEventListener('change', (e) => { document.getElementById('bed-size-fields').classList.toggle('hidden', !e.target.checked); updatePreview(); });
         document.getElementById('download-btn').addEventListener('click', async () => {
             spinner.style.display = 'block';
@@ -174,7 +233,7 @@
                 const url = window.URL.createObjectURL(blob);
                 const a = Object.assign(document.createElement('a'), { href: url, style:"display:none", download: 'window_vent_kit.zip'});
                 document.body.appendChild(a);
-                a.click(); a.remove(); window.URL.revokeObjectURL(url);
+a.click(); a.remove(); window.URL.revokeObjectURL(url);
             } catch(error) { console.error("Download Error:", error); 
             } finally { spinner.style.display = 'none'; }
         });
